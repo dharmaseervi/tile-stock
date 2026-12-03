@@ -31,6 +31,8 @@ export default function ScanScreen() {
   const [loading, setLoading] = useState(false);
   const [type, setType] = useState("in");
   const [boxes, setBoxes] = useState("1");
+  // An adjustment can find more boxes than the ledger says, not only fewer.
+  const [adjustAdds, setAdjustAdds] = useState(false);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const last = useRef({ code: "", at: 0 });
@@ -69,6 +71,7 @@ export default function ScanScreen() {
     setProduct(null);
     setStock(null);
     setBoxes("1");
+    setAdjustAdds(false);
     setReason("");
     setType("in");
   }
@@ -84,7 +87,8 @@ export default function ScanScreen() {
       await api.recordMovement({
         product_id: product.id,
         movement_type: type,
-        boxes: qty,
+        // Only an adjustment may be negative; the backend rejects the rest.
+        boxes: type === "adjustment" && !adjustAdds ? -qty : qty,
         reason: reason.trim() || undefined,
       });
       queryClient.invalidateQueries({ queryKey: ["stock"] });
@@ -92,7 +96,7 @@ export default function ScanScreen() {
       queryClient.invalidateQueries({ queryKey: ["activity"] });
       Alert.alert(
         "Recorded",
-        `${type === "in" ? "+" : "−"}${qty} · ${product.series_name}`,
+        `${type === "in" || (type === "adjustment" && adjustAdds) ? "+" : "−"}${qty} · ${product.series_name}`,
         [
           { text: "Scan next", onPress: reset },
           { text: "Done", onPress: () => router.push("/(tabs)/dashboard") },
@@ -130,7 +134,8 @@ export default function ScanScreen() {
 
   const inStock = stock?.boxes_in_stock ?? 0;
   const qty = parseFloat(boxes) || 0;
-  const after = type === "in" ? inStock + qty : inStock - qty;
+  const addsStock = type === "in" || (type === "adjustment" && adjustAdds);
+  const after = addsStock ? inStock + qty : inStock - qty;
   const active = TYPES.find((t) => t.key === type)!;
 
   return (
@@ -241,6 +246,42 @@ export default function ScanScreen() {
                     );
                   })}
                 </View>
+
+                {type === "adjustment" && (
+                  <>
+                    <Text className="mb-2.5 mt-6 font-mono text-[10px] tracking-[1.6px] text-ink-3">
+                      DIRECTION
+                    </Text>
+                    <View className="flex-row">
+                      {[
+                        { adds: false, label: "FOUND FEWER  −" },
+                        { adds: true, label: "FOUND MORE  +" },
+                      ].map((opt, i) => {
+                        const on = adjustAdds === opt.adds;
+                        return (
+                          <TouchableOpacity
+                            key={opt.label}
+                            onPress={() => setAdjustAdds(opt.adds)}
+                            activeOpacity={0.8}
+                            className="flex-1 items-center border py-3"
+                            style={{
+                              backgroundColor: on ? C.ink2 : "transparent",
+                              borderColor: on ? C.ink2 : C.rule,
+                              marginLeft: i === 0 ? 0 : -1,
+                            }}
+                          >
+                            <Text
+                              className="font-mono text-[10px] tracking-[1px]"
+                              style={{ color: on ? C.onAccent : C.ink3 }}
+                            >
+                              {opt.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </>
+                )}
 
                 <Text className="mb-2.5 mt-6 font-mono text-[10px] tracking-[1.6px] text-ink-3">
                   BOXES

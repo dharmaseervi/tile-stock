@@ -35,6 +35,9 @@ export default function ProductDetailScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [moveType, setMoveType] = useState("in");
   const [boxes, setBoxes] = useState("1");
+  // A stock-take can find more boxes than the ledger says, not only fewer,
+  // so an adjustment carries its own direction.
+  const [adjustAdds, setAdjustAdds] = useState(false);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -54,6 +57,7 @@ export default function ProductDetailScreen() {
   function openSheet(type = "in") {
     setMoveType(type);
     setBoxes("1");
+    setAdjustAdds(false);
     setReason("");
     setSheetOpen(true);
   }
@@ -73,7 +77,8 @@ export default function ProductDetailScreen() {
       await api.recordMovement({
         product_id: id,
         movement_type: moveType,
-        boxes: qty,
+        // Only an adjustment may be negative; the backend rejects the rest.
+        boxes: moveType === "adjustment" && !adjustAdds ? -qty : qty,
         reason: reason.trim() || undefined,
       });
       queryClient.invalidateQueries({ queryKey: ["product", id] });
@@ -111,7 +116,8 @@ export default function ProductDetailScreen() {
   // After recording, show the consequence before the user commits.
   const qty = parseFloat(boxes) || 0;
   const inStock_ = inStock; // alias for readability inside the sheet
-  const after = moveType === "in" ? inStock_ + qty : inStock_ - qty;
+  const addsStock = moveType === "in" || (moveType === "adjustment" && adjustAdds);
+  const after = addsStock ? inStock_ + qty : inStock_ - qty;
 
   const active = MOVE_TYPES.find((t) => t.key === moveType)!;
 
@@ -428,6 +434,43 @@ export default function ProductDetailScreen() {
                 );
               })}
             </View>
+
+            {/* Adjustment direction — ADJUST used to subtract silently */}
+            {moveType === "adjustment" && (
+              <>
+                <Text className="mb-2.5 mt-6 font-mono text-[10px] tracking-[1.6px] text-ink-3">
+                  DIRECTION
+                </Text>
+                <View className="flex-row">
+                  {[
+                    { adds: false, label: "FOUND FEWER  −" },
+                    { adds: true, label: "FOUND MORE  +" },
+                  ].map((opt, i) => {
+                    const on = adjustAdds === opt.adds;
+                    return (
+                      <TouchableOpacity
+                        key={opt.label}
+                        onPress={() => setAdjustAdds(opt.adds)}
+                        activeOpacity={0.8}
+                        className="flex-1 items-center border py-3"
+                        style={{
+                          backgroundColor: on ? C.ink2 : "transparent",
+                          borderColor: on ? C.ink2 : C.rule,
+                          marginLeft: i === 0 ? 0 : -1,
+                        }}
+                      >
+                        <Text
+                          className="font-mono text-[10px] tracking-[1px]"
+                          style={{ color: on ? C.onAccent : C.ink3 }}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
 
             {/* Quantity */}
             <Text className="mb-2.5 mt-6 font-mono text-[10px] tracking-[1.6px] text-ink-3">

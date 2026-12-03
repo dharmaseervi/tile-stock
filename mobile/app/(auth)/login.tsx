@@ -103,9 +103,19 @@ export default function LoginScreen() {
         </TouchableOpacity>
 
         <TouchableOpacity
+          onPress={() => router.push("/(auth)/forgot-password")}
+          activeOpacity={0.7}
+          className="mt-7 items-center"
+        >
+          <Text className="font-mono text-[10px] tracking-[1.2px] text-ink-3">
+            FORGOTTEN YOUR PASSWORD?
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
           onPress={() => router.push("/(auth)/signup")}
           activeOpacity={0.7}
-          className="mt-8 items-center"
+          className="mt-6 items-center"
         >
           <Text className="font-mono text-[10px] tracking-[1.2px] text-ink-3">
             NO ACCOUNT · <Text className="text-accent">CREATE AN ACCOUNT</Text>

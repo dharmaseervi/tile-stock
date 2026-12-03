@@ -108,6 +108,16 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   logout: () => request("/auth/logout", { method: "POST" }),
+  changePassword: (current_password: string, new_password: string) =>
+    request("/auth/password", {
+      method: "PUT",
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+  forgotPassword: (email: string) =>
+    request("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
   // Products
   listProducts: () => request("/products"),
   getProduct: (id: string) => request(`/products/${id}`),

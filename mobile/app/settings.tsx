@@ -58,6 +58,18 @@ export default function SettingsScreen() {
         <Text className="font-mono text-[14px] text-ink-4">›</Text>
       </TouchableOpacity>
 
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => router.push("/password")}
+        className="flex-row items-center gap-3 border-t border-hairline px-[22px] py-3.5"
+      >
+        <View className="min-w-0 flex-1">
+          <Text className="font-sans-m text-[15px] text-ink">Change password</Text>
+          <Text className="mt-1 font-sans text-[12px] text-ink-3">Signs out your other devices</Text>
+        </View>
+        <Text className="font-mono text-[14px] text-ink-4">›</Text>
+      </TouchableOpacity>
+
       <View className="mt-8" />
       <GroupBand left="MANAGE ON WEB" />
       {webItems.map((it) => (

@@ -157,6 +157,7 @@ export default function RootLayout() {
             <Stack.Screen name="activity" options={{ headerShown: true, title: "ACTIVITY" }} />
             <Stack.Screen name="settings" options={{ headerShown: true, title: "SETTINGS" }} />
             <Stack.Screen name="setup" options={{ headerShown: true, title: "SHOP DETAILS" }} />
+            <Stack.Screen name="password" options={{ headerShown: true, title: "CHANGE PASSWORD" }} />
           </Stack>
         </AuthGate>
       </QueryClientProvider>
