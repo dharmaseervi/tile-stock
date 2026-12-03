@@ -5,7 +5,6 @@ import { Plus, Trash2, ArrowLeft, ScanLine, Boxes, AlertTriangle, Minus } from "
 import { api, isLoggedIn } from "@/lib/api";
 import ProductPicker, { PickerProduct } from "@/components/ProductPicker";
 import QrScanner from "@/components/QrScanner";
-import Nav from "@/components/Nav";
 
 type Product = PickerProduct & { price_per_box: number };
 type Customer = { id: string; name: string; phone: string | null };
@@ -137,8 +136,7 @@ export default function NewOrderPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <Nav />
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <main className="p-4 sm:p-6 max-w-2xl mx-auto space-y-5 pb-10">
         <button onClick={() => router.back()} className="text-sm flex items-center gap-1.5" style={{ color: "var(--color-ink-soft)" }}>
           <ArrowLeft size={15} /> Back

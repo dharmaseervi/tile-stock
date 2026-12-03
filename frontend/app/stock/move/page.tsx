@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/api";
 import { shadeColor } from "@/lib/shade";
-import Nav from "@/components/Nav";
 import ProductPicker from "@/components/ProductPicker";
 
 type Product = { id: string; brand: string; series_name: string; size: string; finish: string | null; price_per_box?: number };
@@ -37,7 +36,11 @@ export default function StockMovePage() {
   const [newLot, setNewLot] = useState("");
   const [movementType, setMovementType] = useState<MoveType>("in");
   const [boxes, setBoxes] = useState("");
+  // An adjustment can correct a count upwards as well as down; it used to be
+  // silently treated as a reduction.
+  const [adjustAdds, setAdjustAdds] = useState(false);
   const [reference, setReference] = useState("");
+  const [saving, setSaving] = useState(false);
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -67,6 +70,10 @@ export default function StockMovePage() {
     e.preventDefault();
     setError(""); setMessage("");
     if (!productId) { setError("Select a tile first."); return; }
+    if (saving) return;
+    setSaving(true);
+    const qty = parseFloat(boxes);
+    const adds = movementType === "in" || (movementType === "adjustment" && adjustAdds);
     try {
       let finalBatchId = batchId;
       if (movementType === "in" && newLot.trim()) {
@@ -77,7 +84,8 @@ export default function StockMovePage() {
         product_id: productId,
         batch_id: finalBatchId || undefined,
         movement_type: movementType,
-        boxes: parseFloat(boxes),
+        // Only an adjustment may be negative; the backend rejects the rest.
+        boxes: movementType === "adjustment" && !adjustAdds ? -qty : qty,
         reference,
         reason,
       });
@@ -85,21 +93,21 @@ export default function StockMovePage() {
       setMessage(`${typeLabel} recorded successfully.`);
       // Update the displayed stock count immediately
       if (currentBoxes !== null) {
-        const delta = movementType === "in" ? parseFloat(boxes) : -parseFloat(boxes);
-        setCurrentBoxes(Math.max(0, currentBoxes + delta));
+        setCurrentBoxes(Math.max(0, currentBoxes + (adds ? qty : -qty)));
       }
       setBoxes(""); setReference(""); setReason(""); setNewLot("");
       if (productId) api.listBatches(productId).then((b) => setBatches(b ?? []));
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
   const activeType = TYPES.find((t) => t.key === movementType)!;
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <Nav />
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <main className="p-4 sm:p-6 max-w-lg mx-auto">
         <h1 className="font-[family-name:var(--font-display)] text-2xl mb-4" style={{ color: "var(--color-ink)" }}>
           Stock Movement
@@ -183,7 +191,7 @@ export default function StockMovePage() {
           {(movementType === "adjustment" || movementType === "damage") && (
             <p className="text-xs px-1" style={{ color: "var(--color-ink-soft)" }}>
               {movementType === "adjustment"
-                ? "Use for stock count corrections — reduces stock without counting as a sale."
+                ? "Use for stock count corrections — in either direction, and never counted as a sale."
                 : "Use for broken or unusable tiles — tracked separately from sales in analytics."}
             </p>
           )}
@@ -230,6 +238,27 @@ export default function StockMovePage() {
             />
           )}
 
+          {movementType === "adjustment" && (
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { adds: false, label: "Count found fewer" },
+                { adds: true, label: "Count found more" },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setAdjustAdds(opt.adds)}
+                  className="py-2 rounded-lg text-xs font-medium transition-colors"
+                  style={adjustAdds === opt.adds
+                    ? { background: "var(--color-glaze)", color: "white" }
+                    : { background: "var(--color-kiln-dim)", color: "var(--color-ink-soft)" }}
+                >
+                  {opt.adds ? "+ " : "− "}{opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <input
             type="number" step="0.01" min="0.01" required
             placeholder="Boxes"
@@ -259,11 +288,12 @@ export default function StockMovePage() {
 
           <button
             type="submit"
-            className="w-full text-white rounded-md py-2.5 text-sm font-medium flex items-center justify-center gap-1.5"
+            disabled={saving}
+            className="w-full text-white rounded-md py-2.5 text-sm font-medium flex items-center justify-center gap-1.5 disabled:opacity-50"
             style={{ background: activeType.bg }}
           >
             <activeType.icon size={14} />
-            Record {activeType.label}
+            {saving ? "Recording…" : `Record ${activeType.label}`}
           </button>
         </form>
       </main>

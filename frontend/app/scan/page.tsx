@@ -8,7 +8,6 @@ import {
     CheckCircle2, AlertTriangle, X, Boxes, ScanLine,
 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/api";
-import Nav from "@/components/Nav";
 
 type Scanned = {
     id: string;
@@ -170,8 +169,7 @@ export default function ScanPage() {
     const low = product && product.boxes_in_stock <= product.reorder_level;
 
     return (
-        <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-            <Nav />
+        <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
             <main className="p-4 sm:p-6 max-w-lg mx-auto space-y-5 pb-10">
                 <h1 className="font-[family-name:var(--font-display)] text-2xl" style={{ color: "var(--color-ink)" }}>
                     Scan a tile

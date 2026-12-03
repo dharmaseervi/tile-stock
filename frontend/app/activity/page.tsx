@@ -7,7 +7,6 @@ import {
   AlertTriangle, Download, Search,
 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/api";
-import Nav from "@/components/Nav";
 
 type LogEntry = {
   id: string;
@@ -56,8 +55,7 @@ export default function ActivityPage() {
   };
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <Nav />
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <main className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5 pb-10">
 
         <div className="flex items-center justify-between flex-wrap gap-3">

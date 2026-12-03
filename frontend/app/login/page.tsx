@@ -78,6 +78,12 @@ function LoginForm() {
           {loading ? "Logging in…" : "Log in"}
         </button>
 
+        <p className="text-sm">
+          <a href="/forgot-password" style={{ color: "var(--color-glaze-deep)" }} className="underline underline-offset-2">
+            Forgotten your password?
+          </a>
+        </p>
+
         <p className="text-sm" style={{ color: "var(--color-ink-soft)" }}>
           No account?{" "}
           <a href="/signup" style={{ color: "var(--color-glaze-deep)" }} className="underline underline-offset-2">

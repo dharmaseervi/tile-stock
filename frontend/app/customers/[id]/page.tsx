@@ -9,7 +9,6 @@ import {
   AlertTriangle, MapPin,
 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/api";
-import Nav from "@/components/Nav";
 
 type Order = {
   id: string;
@@ -84,8 +83,7 @@ export default function CustomerLedgerPage() {
 
   if (loading || !data) {
     return (
-      <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-        <Nav />
+      <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
         <main className="p-6 max-w-3xl mx-auto space-y-4">
           {[...Array(3)].map((_, i) => (
             <div key={i} className="h-16 rounded-xl animate-pulse" style={{ background: "var(--color-grout)" }} />
@@ -113,8 +111,7 @@ export default function CustomerLedgerPage() {
   const fmt = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <Nav />
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <main className="p-4 sm:p-6 max-w-3xl mx-auto space-y-5 pb-10">
 
         <button onClick={() => router.push("/customers")}

@@ -7,7 +7,6 @@ import {
   FileDown, CheckCircle2, X, ScanLine,
 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/api";
-import Nav from "@/components/Nav";
 import QrScanner from "@/components/QrScanner";
 
 type Suggestion = {
@@ -174,8 +173,7 @@ export default function ReorderPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <Nav />
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <main className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6 pb-10">
 
         <div className="flex items-center justify-between">

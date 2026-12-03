@@ -6,7 +6,6 @@ import { Plus, Trash2, ImageOff, Package, Search, X, SlidersHorizontal } from "l
 import { api, isLoggedIn } from "@/lib/api";
 import { uploadProductPhoto } from "@/lib/supabase";
 import { TILE_SIZES, calcSqftPerBox } from "@/lib/tileSizes";
-import Nav from "@/components/Nav";
 
 // Common Indian tile brands and finishes, offered as suggestions — not a
 // strict list, since dealers may carry brands/finishes not shown here.
@@ -213,8 +212,7 @@ export default function ProductsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-        <Nav />
+      <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
         <main className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
           <div className="h-7 w-32 rounded animate-pulse" style={{ background: "var(--color-grout)" }} />
           <div className="bg-white rounded-lg grout-border p-4 space-y-3 animate-pulse">
@@ -228,8 +226,7 @@ export default function ProductsPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <Nav />
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <main className="p-6 max-w-5xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="font-[family-name:var(--font-display)] text-2xl" style={{ color: "var(--color-ink)" }}>

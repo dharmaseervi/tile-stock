@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { api, isLoggedIn } from "@/lib/api";
-import Nav from "@/components/Nav";
 
 type ProductStat = {
   product_id: string;
@@ -208,8 +207,7 @@ export default function AnalyticsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-        <Nav />
+      <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
         <main className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="h-16 rounded-xl animate-pulse" style={{ background: "var(--color-grout)" }} />
@@ -220,8 +218,7 @@ export default function AnalyticsPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <Nav />
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <main className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6 pb-10">
 
         <div className="flex flex-wrap items-center justify-between gap-3">

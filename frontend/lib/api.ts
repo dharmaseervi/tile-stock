@@ -14,6 +14,19 @@ async function request(path: string, options: RequestInit = {}) {
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+
+  // A token that the server no longer honours — expired, revoked by a
+  // password change, signed out elsewhere — used to surface as a random
+  // error on whatever page you were on, and every retry failed the same way.
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    clearToken();
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      const next = window.location.pathname + window.location.search;
+      window.location.replace(`/login?next=${encodeURIComponent(next)}`);
+    }
+    throw new Error("Your session has ended. Please log in again.");
+  }
+
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || `Request failed: ${res.status}`);
@@ -74,6 +87,17 @@ export const api = {
     request("/auth/signup", { method: "POST", body: JSON.stringify(data) }),
   login: (data: { email: string; password: string }) =>
     request("/auth/login", { method: "POST", body: JSON.stringify(data) }),
+  // Revokes the session server-side. Clearing localStorage alone left the
+  // token valid for another 30 days.
+  logout: () => request("/auth/logout", { method: "POST" }),
+  changePassword: (data: { current_password: string; new_password: string }) =>
+    request("/auth/password", { method: "PUT", body: JSON.stringify(data) }),
+  forgotPassword: (email: string) =>
+    request("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
+  resetPassword: (data: { token: string; password: string }) =>
+    request("/auth/reset-password", { method: "POST", body: JSON.stringify(data) }),
+  staffResetLink: (userId: string): Promise<{ reset_link: string; email: string; expires_in_minutes: number }> =>
+    request(`/staff/${userId}/reset-link`, { method: "POST" }),
 
   // Products
   listProducts: () => request("/products"),
@@ -189,6 +213,15 @@ export function setToken(token: string) {
 }
 export function clearToken() {
   localStorage.removeItem("token");
+}
+/** Sign out properly: drop the server session, then the local token. */
+export async function signOut() {
+  try {
+    await api.logout();
+  } catch {
+    // An unreachable server shouldn't trap anyone in the app.
+  }
+  clearToken();
 }
 export function isLoggedIn(): boolean {
   return !!getToken();

@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/api";
 import { shadeColor } from "@/lib/shade";
-import Nav from "@/components/Nav";
 
 type Product = {
   id: string;
@@ -157,8 +156,7 @@ export default function ProductDetailPage() {
 
   if (loading || !product) {
     return (
-      <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-        <Nav />
+      <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
         <main className="p-6 max-w-3xl mx-auto">
           <div className="h-7 w-40 rounded animate-pulse" style={{ background: "var(--color-grout)" }} />
         </main>
@@ -169,9 +167,8 @@ export default function ProductDetailPage() {
   const low = stock && stock.boxes_in_stock <= product.reorder_level;
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <div className="print:hidden">
-        <Nav />
       </div>
 
       <main className="p-4 sm:p-6 max-w-3xl mx-auto space-y-6 print:hidden">

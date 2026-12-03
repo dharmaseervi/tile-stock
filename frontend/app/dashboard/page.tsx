@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { Boxes, AlertTriangle, Package, Plus, IndianRupee, Download } from "lucide-react";
 import Link from "next/link";
 import { api, isLoggedIn } from "@/lib/api";
-import Nav from "@/components/Nav";
 
 type StockRow = {
   product_id: string;
@@ -91,8 +90,7 @@ export default function DashboardPage() {
   const filteredValue = filtered.reduce((s, p) => s + (p.stock_value || 0), 0);
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <Nav />
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
       <main className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6 sm:space-y-8">
         <div className="flex items-center justify-between">
           <h1 className="font-[family-name:var(--font-display)] text-2xl" style={{ color: "var(--color-ink)" }}>

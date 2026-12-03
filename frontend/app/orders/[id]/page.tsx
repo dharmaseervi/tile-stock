@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Printer, CheckSquare, Square, Truck, CheckCircle2, XCircle, Download, Eye, EyeOff } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/api";
-import Nav from "@/components/Nav";
 
 type OrderItem = {
   id: string;
@@ -88,8 +87,7 @@ export default function OrderDetailPage() {
 
   if (loading || !order) {
     return (
-      <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-        <Nav />
+      <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
         <main className="p-6"><div className="h-6 w-40 rounded animate-pulse" style={{ background: "var(--color-grout)" }} /></main>
       </div>
     );
@@ -101,8 +99,7 @@ export default function OrderDetailPage() {
   const statusInfo = STATUS_LABELS[order.status] || STATUS_LABELS.draft;
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--color-kiln)" }}>
-      <div className="print:hidden"><Nav /></div>
+    <div className="flex-1" style={{ background: "var(--color-kiln)" }}>
 
       <main className="p-4 sm:p-6 max-w-2xl mx-auto space-y-5 pb-10 print:p-0 print:max-w-full">
 

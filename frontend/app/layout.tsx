@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
+import AppChrome from "@/components/AppChrome";
 
 const fraunces = Fraunces({
   variable: "--font-fraunces",
@@ -66,7 +67,9 @@ export default function RootLayout({
       lang="en"
       className={`${fraunces.variable} ${inter.variable} ${plexMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <AppChrome>{children}</AppChrome>
+      </body>
     </html>
   );
 }
