@@ -5,10 +5,10 @@ import (
 	"encoding/hex"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"golang.org/x/crypto/bcrypt"
@@ -18,8 +18,11 @@ type InviteHandler struct{ DB *sqlx.DB }
 
 type inviteReq struct {
 	Email string `json:"email" binding:"required,email"`
-	Role  string `json:"role"`
+	Role  string `json:"role" binding:"omitempty,oneof=staff owner"`
 }
+
+// inviteValidity matches the expires_at default in migration 012.
+const inviteValidity = 14 * 24 * time.Hour
 
 func (h *InviteHandler) Create(c *gin.Context) {
 	orgID := c.GetString("org_id")
@@ -36,16 +39,23 @@ func (h *InviteHandler) Create(c *gin.Context) {
 	if req.Role == "" {
 		req.Role = "staff"
 	}
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 
 	tokenBytes := make([]byte, 16)
-	rand.Read(tokenBytes)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create invite"})
+		return
+	}
 	token := hex.EncodeToString(tokenBytes)
 
 	id := uuid.NewString()
+	expiresAt := time.Now().Add(inviteValidity)
+	// Re-inviting the same address replaces the outstanding invite.
 	_, err := h.DB.Exec(
-		`INSERT INTO invites (id, org_id, email, role, token) VALUES ($1,$2,$3,$4,$5)
-		 ON CONFLICT (email) DO UPDATE SET token=$5, role=$4, accepted_at=NULL`,
-		id, orgID, req.Email, req.Role, token,
+		`INSERT INTO invites (id, org_id, email, role, token, expires_at) VALUES ($1,$2,$3,$4,$5,$6)
+		 ON CONFLICT (org_id, email)
+		 DO UPDATE SET token=$5, role=$4, expires_at=$6, accepted_at=NULL`,
+		id, orgID, req.Email, req.Role, token, expiresAt,
 	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create invite"})
@@ -75,8 +85,9 @@ func (h *InviteHandler) Accept(c *gin.Context) {
 		Email      string     `db:"email"`
 		Role       string     `db:"role"`
 		AcceptedAt *time.Time `db:"accepted_at"`
+		ExpiresAt  *time.Time `db:"expires_at"`
 	}
-	err := h.DB.Get(&invite, `SELECT id, org_id, email, role, accepted_at FROM invites WHERE token=$1`, req.Token)
+	err := h.DB.Get(&invite, `SELECT id, org_id, email, role, accepted_at, expires_at FROM invites WHERE token=$1`, req.Token)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "invite not found or expired"})
 		return
@@ -85,8 +96,16 @@ func (h *InviteHandler) Accept(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "invite already accepted"})
 		return
 	}
+	if invite.ExpiresAt != nil && time.Now().After(*invite.ExpiresAt) {
+		c.JSON(http.StatusGone, gin.H{"error": "this invite has expired — ask the owner for a new link"})
+		return
+	}
 
-	hash, _ := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "hashing failed"})
+		return
+	}
 	userID := uuid.NewString()
 	_, err = h.DB.Exec(
 		`INSERT INTO users (id, org_id, email, password_hash, role) VALUES ($1,$2,$3,$4,$5)`,
@@ -99,14 +118,18 @@ func (h *InviteHandler) Accept(c *gin.Context) {
 
 	h.DB.Exec(`UPDATE invites SET accepted_at=now() WHERE id=$1`, invite.ID)
 
-	claims := jwt.MapClaims{
-		"user_id": userID,
-		"org_id":  invite.OrgID,
-		"role":    invite.Role,
-		"exp":     time.Now().Add(7 * 24 * time.Hour).Unix(),
+	signed, err := issueToken(userID, invite.OrgID, invite.Role)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "token issue failed"})
+		return
 	}
-	jwtToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	signed, _ := jwtToken.SignedString([]byte(os.Getenv("JWT_SECRET")))
+	// AuthRequired checks the sessions table, so a token without a session is
+	// rejected on the very next request — every invited staff member was
+	// locked out until this was recorded.
+	if err := createSession(h.DB, userID, invite.OrgID, signed); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not start session"})
+		return
+	}
 	c.JSON(http.StatusCreated, gin.H{"token": signed})
 }
 

@@ -58,7 +58,7 @@ export default function SignupScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View className="mb-10">
-          <Text className="font-mono text-[10px] tracking-[1.6px] text-ink-3">30-DAY TRIAL · NO CARD</Text>
+          <Text className="font-mono text-[10px] tracking-[1.6px] text-ink-3">FREE TO USE · NO CARD</Text>
           <Text className="mt-3 font-sans-sb text-[34px] leading-[38px] tracking-[-1px] text-ink-hi">
             Open your register
           </Text>

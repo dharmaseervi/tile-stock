@@ -172,7 +172,6 @@ export const api = {
     request("/invites/accept", { method: "POST", body: JSON.stringify(data) }),
 
   // Subscription & reorder
-  getSubscription: () => request("/subscription"),
 
   // Shop / company details
   getOrg: (): Promise<OrgProfile> => request("/org"),

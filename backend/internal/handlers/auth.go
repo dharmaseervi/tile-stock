@@ -25,8 +25,14 @@ func hashToken(token string) string {
 	return fmt.Sprintf("%x", h)
 }
 
-func (h *AuthHandler) createSession(userID, orgID, token string) error {
-	_, err := h.DB.Exec(`
+// dummyHash is compared against when no user matches, so a wrong email and a
+// wrong password take the same time and can't be told apart.
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("not-a-real-password"), bcrypt.DefaultCost)
+
+// createSession records the token AuthRequired will look for. Shared with the
+// invite flow, which issues tokens too.
+func createSession(db *sqlx.DB, userID, orgID, token string) error {
+	_, err := db.Exec(`
 		INSERT INTO sessions (user_id, org_id, token_hash, expires_at)
 		VALUES ($1, $2, $3, $4)
 	`, userID, orgID, hashToken(token), time.Now().Add(sessionExpiry))
@@ -79,8 +85,11 @@ func (h *AuthHandler) Signup(c *gin.Context) {
 		return
 	}
 
-	if err := h.createSession(userID, orgID, token); err != nil {
-		fmt.Println("session insert error:", err)
+	if err := createSession(h.DB, userID, orgID, token); err != nil {
+		// Without a session row every request would 401, so don't hand back
+		// a token that cannot work.
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not start session"})
+		return
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"token": token})
@@ -107,6 +116,8 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 	err := h.DB.Get(&user, `SELECT id, org_id, password_hash, role FROM users WHERE email=$1`, req.Email)
 	if err != nil {
+		// Spend the same time as a real comparison would.
+		bcrypt.CompareHashAndPassword(dummyHash, []byte(req.Password))
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
 		return
 	}
@@ -122,8 +133,9 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	if err := h.createSession(user.ID, user.OrgID, token); err != nil {
-		fmt.Println("session insert error:", err)
+	if err := createSession(h.DB, user.ID, user.OrgID, token); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not start session"})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"token": token})

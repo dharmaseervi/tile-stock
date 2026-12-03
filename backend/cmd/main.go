@@ -18,6 +18,16 @@ import (
 
 func main() {
 	_ = godotenv.Load()
+	// With no secret, tokens are signed and verified with an empty key and
+	// anyone can mint one — refuse to come up at all. A short secret still
+	// works but is worth replacing, so say so loudly rather than halt a
+	// running deployment.
+	switch secret := os.Getenv("JWT_SECRET"); {
+	case secret == "":
+		log.Fatal("JWT_SECRET is not set — refusing to start")
+	case len(secret) < 32:
+		log.Printf("WARNING: JWT_SECRET is only %d characters; use at least 32", len(secret))
+	}
 	// Migrations run automatically on startup from
 	// backend/internal/db/migrations/*.sql — add new .sql files there.
 	dbx := db.Connect()
@@ -57,24 +67,9 @@ func main() {
 	authLimiter := middleware.NewRateLimiter(10, time.Minute) // 10 auth attempts/min
 	apiLimiter := middleware.NewRateLimiter(300, time.Minute) // 300 API calls/min
 
-	// Subscription check function
-	subCheck := func(orgID string) bool {
-		var status string
-		var trialEnd *time.Time
-		err := dbx.QueryRow(
-			`SELECT status, trial_ends_at FROM subscriptions WHERE org_id=$1`, orgID,
-		).Scan(&status, &trialEnd)
-		if err != nil {
-			return true
-		} // if no subscription row, allow (backwards compat)
-		if status == "active" {
-			if trialEnd != nil && time.Now().After(*trialEnd) {
-				return false
-			}
-			return true
-		}
-		return false
-	}
+	// Subscriptions are switched off for now: no trial gate, no paid plans.
+	// The subscriptions table and middleware.SubscriptionRequired are left in
+	// place so this can be turned back on later.
 
 	h := buildHandlers(dbx)
 	api := r.Group("/api")
@@ -93,7 +88,7 @@ func main() {
 			authed.GET("/products", h.products.List)
 			authed.GET("/products/:id", h.products.GetOne)
 			authed.GET("/products/:id/batches", h.batches.ListForProduct)
-			authed.POST("/products", middleware.SubscriptionRequired(subCheck), h.products.Create)
+			authed.POST("/products", h.products.Create)
 			authed.PUT("/products/:id", h.products.Update)
 			authed.DELETE("/products/:id", middleware.OwnerOnly(), h.products.Delete)
 
@@ -145,11 +140,9 @@ func main() {
 			// Reorder
 			authed.GET("/reorder/suggestions", h.reorder.Suggestions)
 
-			// Subscription
+			// Shop profile
 			authed.GET("/org", h.org.Get)
 			authed.PUT("/org", middleware.OwnerOnly(), h.org.Update)
-			authed.GET("/subscription", h.subscription.Get)
-			authed.POST("/subscription/order", middleware.OwnerOnly(), h.subscription.CreateOrder)
 
 			// Activity log — owner only
 			authed.GET("/activity", middleware.OwnerOnly(), h.activity.GetActivityLog)

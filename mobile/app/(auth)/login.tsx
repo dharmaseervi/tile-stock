@@ -108,7 +108,7 @@ export default function LoginScreen() {
           className="mt-8 items-center"
         >
           <Text className="font-mono text-[10px] tracking-[1.2px] text-ink-3">
-            NO ACCOUNT · <Text className="text-accent">START 30-DAY TRIAL</Text>
+            NO ACCOUNT · <Text className="text-accent">CREATE AN ACCOUNT</Text>
           </Text>
         </TouchableOpacity>
       </ScrollView>

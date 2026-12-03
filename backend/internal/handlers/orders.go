@@ -203,8 +203,13 @@ func (h *OrderHandler) ToggleLoaded(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"loaded": !loaded})
 }
 
-// UpdateStatus moves order through workflow;
-// dispatching auto-creates stock-out movements
+var allowedOrderStatus = map[string]bool{
+	"draft": true, "confirmed": true, "dispatched": true, "delivered": true, "cancelled": true,
+}
+
+// UpdateStatus moves a challan along. Dispatching is the step that takes the
+// boxes out of stock, so it checks availability, writes the movements and the
+// status in one transaction, and refuses to do it twice for the same challan.
 func (h *OrderHandler) UpdateStatus(c *gin.Context) {
 	orgID := c.GetString("org_id")
 	userID := c.GetString("user_id")
@@ -216,35 +221,103 @@ func (h *OrderHandler) UpdateStatus(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if !allowedOrderStatus[req.Status] {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown status"})
+		return
+	}
 
-	if req.Status == "dispatched" {
-		var items []struct {
-			ProductID string  `db:"product_id"`
-			Boxes     float64 `db:"boxes"`
-		}
-		h.DB.Select(&items, `
-			SELECT oi.product_id, oi.boxes FROM order_items oi
-			JOIN orders o ON o.id=oi.order_id
-			WHERE oi.order_id=$1 AND o.org_id=$2
-		`, id, orgID)
-
-		tx := h.DB.MustBegin()
-		for _, item := range items {
-			ref := "Order " + id
-			mvID := uuid.NewString()
-			tx.Exec(
-				`INSERT INTO stock_movements (id, org_id, product_id, movement_type, boxes, reference, created_by)
-				 VALUES ($1,$2,$3,'out',$4,$5,$6)`,
-				mvID, orgID, item.ProductID, item.Boxes, ref, userID,
-			)
-		}
-		tx.Exec(`UPDATE orders SET status=$1 WHERE id=$2 AND org_id=$3`, req.Status, id, orgID)
-		if err := tx.Commit(); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "dispatch failed"})
+	if req.Status != "dispatched" {
+		res, err := h.DB.Exec(`UPDATE orders SET status=$1 WHERE id=$2 AND org_id=$3`, req.Status, id, orgID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update status"})
 			return
 		}
-	} else {
-		h.DB.Exec(`UPDATE orders SET status=$1 WHERE id=$2 AND org_id=$3`, req.Status, id, orgID)
+		if n, _ := res.RowsAffected(); n == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "challan not found"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": req.Status})
+		return
+	}
+
+	tx, err := h.DB.Beginx()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "dispatch failed"})
+		return
+	}
+	defer tx.Rollback()
+
+	// Lock the challan so two taps on "dispatch" can't both deduct stock.
+	var current string
+	if err := tx.Get(&current, `SELECT status FROM orders WHERE id=$1 AND org_id=$2 FOR UPDATE`, id, orgID); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "challan not found"})
+		return
+	}
+	if current == "dispatched" {
+		c.JSON(http.StatusOK, gin.H{"status": current})
+		return
+	}
+	if current == "cancelled" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "this challan was cancelled"})
+		return
+	}
+
+	var items []struct {
+		ProductID string  `db:"product_id"`
+		Boxes     float64 `db:"boxes"`
+		Name      string  `db:"series_name"`
+		Available float64 `db:"available"`
+	}
+	err = tx.Select(&items, `
+		SELECT oi.product_id, oi.boxes, p.series_name,
+			COALESCE((
+				SELECT SUM(CASE WHEN m.movement_type='in' THEN m.boxes ELSE -m.boxes END)
+				FROM stock_movements m
+				WHERE m.product_id = oi.product_id AND m.org_id = $2
+			), 0) AS available
+		FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id
+		JOIN products p ON p.id = oi.product_id
+		WHERE oi.order_id=$1 AND o.org_id=$2
+	`, id, orgID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "dispatch failed"})
+		return
+	}
+	if len(items) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "this challan has no lines"})
+		return
+	}
+
+	for _, item := range items {
+		if item.Available < item.Boxes {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error":           fmt.Sprintf("Not enough stock for %s: %g boxes on the challan, %g in stock.", item.Name, item.Boxes, item.Available),
+				"product_id":      item.ProductID,
+				"available_boxes": item.Available,
+			})
+			return
+		}
+	}
+
+	ref := "Challan " + id
+	for _, item := range items {
+		if _, err := tx.Exec(
+			`INSERT INTO stock_movements (id, org_id, product_id, movement_type, boxes, reference, created_by)
+			 VALUES ($1,$2,$3,'out',$4,$5,$6)`,
+			uuid.NewString(), orgID, item.ProductID, item.Boxes, ref, userID,
+		); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record stock movement"})
+			return
+		}
+	}
+	if _, err := tx.Exec(`UPDATE orders SET status=$1 WHERE id=$2 AND org_id=$3`, req.Status, id, orgID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "dispatch failed"})
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "dispatch failed"})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": req.Status})

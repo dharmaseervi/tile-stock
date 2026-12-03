@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Check, Plus, Trash2, Users, Store, Building2, IndianRupee, ExternalLink } from "lucide-react";
+import { Copy, Check, Plus, Trash2, Users, Store, Building2, ExternalLink } from "lucide-react";
 import { api, isLoggedIn, getOrgId } from "@/lib/api";
 import Nav from "@/components/Nav";
 
@@ -26,7 +26,6 @@ export default function SettingsPage() {
   const orgId = getOrgId();
 
   const [staff, setStaff] = useState<any[]>([]);
-  const [subscription, setSubscription] = useState<any>(null);
   const [branches, setBranches] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
 
@@ -44,7 +43,6 @@ export default function SettingsPage() {
 
   function loadAll() {
     api.listStaff().then((s) => setStaff(s ?? []));
-    api.getSubscription().then(setSubscription).catch(() => { });
     api.listBranches().then((b) => setBranches(b ?? []));
     api.listSuppliers().then((s) => setSuppliers(s ?? []));
   }
@@ -109,55 +107,6 @@ export default function SettingsPage() {
           </span>
           <span style={{ color: "var(--color-ink-soft)" }}>›</span>
         </a>
-
-        {/* Subscription */}
-        <Section title="Subscription" icon={IndianRupee}>
-          {subscription ? (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium capitalize" style={{ color: "var(--color-ink)" }}>
-                    {subscription.subscription.plan} plan
-                  </p>
-                  <p className="text-xs mt-0.5" style={{ color: "var(--color-ink-soft)" }}>
-                    {subscription.subscription.status === "active" ? "Active" : "Expired"}
-                    {subscription.subscription.trial_ends_at
-                      ? ` · Trial ends ${new Date(subscription.subscription.trial_ends_at).toLocaleDateString("en-IN")}`
-                      : ""}
-                  </p>
-                </div>
-                <span className="text-xs px-2 py-1 rounded-full" style={{ background: "var(--color-glaze-tint)", color: "var(--color-glaze-deep)" }}>
-                  {subscription.subscription.plan === "trial" ? "30-day free trial" : "Paid"}
-                </span>
-              </div>
-              {subscription.subscription.plan === "trial" && (
-                <div className="pt-2 space-y-2">
-                  <p className="text-xs font-medium" style={{ color: "var(--color-ink-soft)" }}>Upgrade</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-lg p-3 grout-border text-center">
-                      <p className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>₹499/month</p>
-                      <button className="mt-2 w-full text-white text-xs py-1.5 rounded-md" style={{ background: "var(--color-glaze)" }}>
-                        Subscribe monthly
-                      </button>
-                    </div>
-                    <div className="rounded-lg p-3 border-2 text-center" style={{ borderColor: "var(--color-glaze)" }}>
-                      <p className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>₹4,999/year</p>
-                      <p className="text-xs" style={{ color: "var(--color-moss)" }}>Save ₹989</p>
-                      <button className="mt-2 w-full text-white text-xs py-1.5 rounded-md" style={{ background: "var(--color-glaze)" }}>
-                        Subscribe yearly
-                      </button>
-                    </div>
-                  </div>
-                  <p className="text-xs" style={{ color: "var(--color-ink-soft)" }}>
-                    Razorpay integration — connect your key in backend .env to enable payments.
-                  </p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm" style={{ color: "var(--color-ink-soft)" }}>Loading subscription…</p>
-          )}
-        </Section>
 
         {/* Public price list */}
         <Section title="Public Price List" icon={ExternalLink}>

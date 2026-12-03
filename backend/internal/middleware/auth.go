@@ -3,7 +3,6 @@ package middleware
 import (
 	"crypto/sha256"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -32,7 +31,7 @@ func AuthRequired(db *sqlx.DB) gin.HandlerFunc {
 
 		token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
 			return []byte(os.Getenv("JWT_SECRET")), nil
-		})
+		}, jwt.WithValidMethods([]string{"HS256"}))
 		if err != nil || !token.Valid {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
 			return
@@ -54,8 +53,6 @@ func AuthRequired(db *sqlx.DB) gin.HandlerFunc {
 			AND expires_at > NOW()
 		`, hashToken(tokenStr))
 
-		log.Printf("session check: err=%v revoked=%v", err, session.RevokedAt)
-
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "session not found"})
 			return
@@ -65,9 +62,19 @@ func AuthRequired(db *sqlx.DB) gin.HandlerFunc {
 			return
 		}
 
-		c.Set("org_id", claims["org_id"])
-		c.Set("user_id", claims["user_id"])
-		c.Set("role", claims["role"])
+		// Every handler scopes its queries by org_id, so refuse a token that
+		// carries no usable one rather than running with an empty string.
+		orgID, _ := claims["org_id"].(string)
+		userID, _ := claims["user_id"].(string)
+		role, _ := claims["role"].(string)
+		if orgID == "" || userID == "" {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid claims"})
+			return
+		}
+
+		c.Set("org_id", orgID)
+		c.Set("user_id", userID)
+		c.Set("role", role)
 		c.Next()
 	}
 }

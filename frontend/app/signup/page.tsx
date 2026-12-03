@@ -37,7 +37,7 @@ export default function SignupPage() {
             Tiles Stock
           </a>
           <p className="text-sm mt-1" style={{ color: "var(--color-ink-soft)" }}>
-            Set up your dealership — 30 days free, no card needed.
+            Set up your dealership — free to use, no card needed.
           </p>
         </div>
         {error && <p className="text-sm" style={{ color: "var(--color-oxide)" }}>{error}</p>}
