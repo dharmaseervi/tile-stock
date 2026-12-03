@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 )
 
 type ProductHandler struct{ DB *sqlx.DB }
@@ -87,7 +88,14 @@ func (h *ProductHandler) Create(c *gin.Context) {
 	)
 	if err != nil {
 		log.Printf("INSERT error: %v", err)
-		c.JSON(http.StatusConflict, gin.H{"error": "product already exists for this brand/series/size/finish"})
+		// 23505 is Postgres' unique violation. Anything else is our problem,
+		// not a duplicate, and saying "already exists" sent people hunting
+		// for a tile that was never saved.
+		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
+			c.JSON(http.StatusConflict, gin.H{"error": "product already exists for this brand/series/size/finish"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not save this tile"})
 		return
 	}
 
@@ -108,10 +116,16 @@ func (h *ProductHandler) List(c *gin.Context) {
 func (h *ProductHandler) Delete(c *gin.Context) {
 	orgID := c.GetString("org_id")
 	id := c.Param("id")
-	_, err := h.DB.Exec(`DELETE FROM products WHERE id=$1 AND org_id=$2`, id, orgID)
+	res, err := h.DB.Exec(`DELETE FROM products WHERE id=$1 AND org_id=$2`, id, orgID)
 	if err != nil {
 		log.Printf("DELETE error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "delete failed"})
+		return
+	}
+	// Reporting success for a tile that was never there hid both a stale
+	// list and an attempt at another shop's product.
+	if n, _ := res.RowsAffected(); n == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "product not found"})
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -162,6 +176,18 @@ func (h *ProductHandler) Update(c *gin.Context) {
 		return
 	}
 
+	// A form that leaves these out shouldn't blank them: pieces_per_box of 0
+	// makes every per-piece figure meaningless, and an empty unit breaks the
+	// labels.
+	pieces := req.PiecesPerBox
+	if pieces <= 0 {
+		pieces = 1
+	}
+	unit := req.Unit
+	if unit == "" {
+		unit = "box"
+	}
+
 	res, err := h.DB.Exec(
 		`UPDATE products SET category=$1, brand=$2, series_name=$3, size=$4, finish=$5, hsn_code=$6,
 		 unit=$7, pieces_per_box=$8, sqft_per_box=$9, reorder_level=$10, price_per_box=$11, cost_price=$12,
@@ -169,7 +195,7 @@ func (h *ProductHandler) Update(c *gin.Context) {
 		 location=$14
 		 WHERE id=$15 AND org_id=$16`,
 		req.Category, req.Brand, req.SeriesName, req.Size, req.Finish, req.HSNCode,
-		req.Unit, req.PiecesPerBox, toFloat(req.SqftPerBox), toInt(req.ReorderLevel),
+		unit, pieces, toFloat(req.SqftPerBox), toInt(req.ReorderLevel),
 		toFloat(req.PricePerBox), toFloat(req.CostPrice),
 		req.ImageURL, req.Location, id, orgID,
 	)

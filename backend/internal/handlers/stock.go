@@ -16,13 +16,25 @@ import (
 type StockHandler struct{ DB *sqlx.DB }
 
 type movementReq struct {
-	ProductID    string  `json:"product_id" binding:"required"`
-	BatchID      string  `json:"batch_id"`
-	MovementType string  `json:"movement_type" binding:"required,oneof=in out adjustment damage"`
-	Boxes        float64 `json:"boxes" binding:"required,gt=0"`
-	Reference    string  `json:"reference"`
-	Reason       string  `json:"reason"`
+	ProductID string `json:"product_id" binding:"required"`
+	BatchID   string `json:"batch_id"`
+	// adjustment may be negative (stock-take found fewer) or positive (found
+	// more); in / out / damage are always a positive number of boxes.
+	MovementType string `json:"movement_type" binding:"required,oneof=in out adjustment damage"`
+	// No "required" tag: it treats 0 as missing and answers with the raw
+	// validator text. The checks below say it in plain words instead.
+	Boxes     float64 `json:"boxes"`
+	Reference string  `json:"reference"`
+	Reason    string  `json:"reason"`
 }
+
+// stockLeft matches the current_stock view: 'in' and a signed 'adjustment'
+// add, 'out' and 'damage' subtract.
+const stockLeft = `COALESCE(SUM(CASE
+	WHEN movement_type = 'in'         THEN boxes
+	WHEN movement_type = 'adjustment' THEN boxes
+	ELSE -boxes
+END), 0)`
 
 func (h *StockHandler) RecordMovement(c *gin.Context) {
 	orgID := c.GetString("org_id")
@@ -32,38 +44,84 @@ func (h *StockHandler) RecordMovement(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if req.MovementType == "adjustment" {
+		if req.Boxes == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "An adjustment of zero boxes changes nothing"})
+			return
+		}
+	} else if req.Boxes <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Boxes must be more than zero"})
+		return
+	}
 
-	// For out/adjustment/damage: check stock won't go negative
-	if req.MovementType != "in" {
+	tx, err := h.DB.Beginx()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record movement"})
+		return
+	}
+	defer tx.Rollback()
+
+	// Lock the product row. The old code read the balance and inserted
+	// separately, so two stock-outs at once could both see enough stock.
+	// It also never checked the product was this shop's, which let a
+	// movement land on another shop's tile.
+	var productID string
+	if err := tx.Get(&productID,
+		`SELECT id FROM products WHERE id=$1 AND org_id=$2 FOR UPDATE`, req.ProductID, orgID,
+	); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "tile not found in your catalogue"})
+		return
+	}
+
+	// A batch, when given, has to be a lot of that same tile.
+	var batchID interface{}
+	if req.BatchID != "" {
+		var bID string
+		if err := tx.Get(&bID,
+			`SELECT id FROM batches WHERE id=$1 AND org_id=$2 AND product_id=$3`,
+			req.BatchID, orgID, productID,
+		); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "that lot doesn't belong to this tile"})
+			return
+		}
+		batchID = bID
+	}
+
+	// Anything that reduces stock has to leave it at or above zero.
+	if req.MovementType != "in" && !(req.MovementType == "adjustment" && req.Boxes > 0) {
 		var current float64
-		err := h.DB.Get(&current,
-			`SELECT COALESCE(SUM(CASE WHEN movement_type='in' THEN boxes ELSE -boxes END),0)
-			 FROM stock_movements WHERE product_id=$1 AND org_id=$2`,
-			req.ProductID, orgID,
-		)
-		if err != nil {
+		if err := tx.Get(&current,
+			`SELECT `+stockLeft+` FROM stock_movements WHERE product_id=$1 AND org_id=$2`,
+			productID, orgID,
+		); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "stock check failed"})
 			return
 		}
-		if current < req.Boxes {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "insufficient stock", "available_boxes": current})
+		wanted := req.Boxes
+		if wanted < 0 {
+			wanted = -wanted
+		}
+		if current < wanted {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error":           fmt.Sprintf("Only %g boxes in stock.", current),
+				"available_boxes": current,
+			})
 			return
 		}
 	}
 
 	id := uuid.NewString()
-	var batchID interface{}
-	if req.BatchID != "" {
-		batchID = req.BatchID
-	}
-	_, err := h.DB.Exec(
+	if _, err := tx.Exec(
 		`INSERT INTO stock_movements
 		 (id, org_id, product_id, batch_id, movement_type, boxes, reference, reason, created_by)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		id, orgID, req.ProductID, batchID, req.MovementType,
+		id, orgID, productID, batchID, req.MovementType,
 		req.Boxes, req.Reference, req.Reason, userID,
-	)
-	if err != nil {
+	); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record movement"})
+		return
+	}
+	if err := tx.Commit(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record movement"})
 		return
 	}
@@ -334,7 +392,7 @@ func (h *StockHandler) Analytics(c *gin.Context) {
 			p.finish,
 			COALESCE(SUM(CASE WHEN m.movement_type='in' THEN m.boxes ELSE 0 END), 0) AS total_in,
 			COALESCE(SUM(CASE WHEN m.movement_type='out' THEN m.boxes ELSE 0 END), 0) AS total_out,
-			COALESCE(SUM(CASE WHEN m.movement_type='in' THEN m.boxes ELSE -m.boxes END), 0) AS in_stock,
+			COALESCE(SUM(CASE WHEN m.movement_type IN ('in','adjustment') THEN m.boxes ELSE -m.boxes END), 0) AS in_stock,
 			COALESCE(SUM(CASE WHEN m.movement_type='out' THEN m.boxes ELSE 0 END), 0) AS turnover,
 			COALESCE(SUM(CASE WHEN m.movement_type='out' THEN m.boxes ELSE 0 END), 0) * p.price_per_box AS revenue,
 			MAX(m.created_at::text) AS last_moved_at

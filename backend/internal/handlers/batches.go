@@ -26,6 +26,16 @@ func (h *BatchHandler) Create(c *gin.Context) {
 		return
 	}
 
+	// A lot has to hang off one of this shop's tiles, otherwise a lot number
+	// could be filed against another shop's product.
+	var productID string
+	if err := h.DB.Get(&productID,
+		`SELECT id FROM products WHERE id=$1 AND org_id=$2`, req.ProductID, orgID,
+	); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "tile not found in your catalogue"})
+		return
+	}
+
 	id := uuid.NewString()
 	var err error
 	if req.ReceivedAt != "" {

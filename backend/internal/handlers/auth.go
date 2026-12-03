@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"os"
@@ -159,10 +161,20 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 }
 
 func issueToken(userID, orgID, role string) (string, error) {
+	// jti makes every token distinct. Without it, signing in twice inside
+	// the same second produced a byte-identical token — exp is in whole
+	// seconds — and the second session row collided on token_hash, so the
+	// login failed outright.
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
 	claims := jwt.MapClaims{
 		"user_id": userID,
 		"org_id":  orgID,
 		"role":    role,
+		"jti":     hex.EncodeToString(nonce),
+		"iat":     time.Now().Unix(),
 		"exp":     time.Now().Add(sessionExpiry).Unix(),
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)

@@ -77,7 +77,9 @@ func main() {
 		// Public — rate limited
 		api.POST("/auth/signup", authLimiter.Middleware(), h.auth.Signup)
 		api.POST("/auth/login", authLimiter.Middleware(), h.auth.Login)
-		api.POST("/auth/logout", authLimiter.Middleware(), h.auth.Logout) // ← add this
+		api.POST("/auth/logout", authLimiter.Middleware(), h.auth.Logout)
+		api.POST("/auth/forgot-password", authLimiter.Middleware(), h.auth.ForgotPassword)
+		api.POST("/auth/reset-password", authLimiter.Middleware(), h.auth.ResetPassword)
 		api.POST("/invites/accept", authLimiter.Middleware(), h.invites.Accept)
 		api.GET("/public/:org_id/products", h.public.GetPriceList)
 
@@ -133,9 +135,13 @@ func main() {
 			authed.PUT("/suppliers/:id", middleware.OwnerOnly(), h.suppliers.Update)
 			authed.DELETE("/suppliers/:id", middleware.OwnerOnly(), h.suppliers.Delete)
 
+			// Password (signed in)
+			authed.PUT("/auth/password", h.auth.ChangePassword)
+
 			// Staff — owner only
 			authed.GET("/staff", middleware.OwnerOnly(), h.invites.ListStaff)
 			authed.POST("/invites", middleware.OwnerOnly(), h.invites.Create)
+			authed.POST("/staff/:id/reset-link", middleware.OwnerOnly(), h.auth.StaffResetLink)
 
 			// Reorder
 			authed.GET("/reorder/suggestions", h.reorder.Suggestions)

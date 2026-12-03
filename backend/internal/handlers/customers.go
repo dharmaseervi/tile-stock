@@ -76,10 +76,20 @@ func (h *CustomerHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	h.DB.Exec(
+	res, err := h.DB.Exec(
 		`UPDATE customers SET name=$1, phone=$2, address=$3, credit_limit=$4, notes=$5 WHERE id=$6 AND org_id=$7`,
 		req.Name, req.Phone, req.Address, req.CreditLimit, req.Notes, id, orgID,
 	)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save customer"})
+		return
+	}
+	// Without this the edit screen said "saved" for a customer that was
+	// never touched.
+	if n, _ := res.RowsAffected(); n == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"id": id})
 }
 
@@ -155,7 +165,16 @@ func (h *CustomerHandler) GetLedger(c *gin.Context) {
 		FROM orders o
 		JOIN order_items oi ON oi.order_id = o.id
 		JOIN products p ON p.id = oi.product_id
-		LEFT JOIN batches b ON b.product_id = p.id
+		-- One lot per line. Joining batches on product_id alone paired every
+		-- line with every lot of that tile, so a tile with four lots showed
+		-- the same delivery four times. Dispatch doesn't record which lot
+		-- went out, so this shows the newest lot on file at best effort.
+		LEFT JOIN LATERAL (
+			SELECT lot_number FROM batches
+			WHERE product_id = p.id AND org_id = o.org_id
+			ORDER BY received_at DESC NULLS LAST, created_at DESC
+			LIMIT 1
+		) b ON true
 		WHERE o.customer_id=$1 AND o.org_id=$2
 			AND o.status NOT IN ('cancelled','draft')
 			AND b.lot_number IS NOT NULL
